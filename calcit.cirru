@@ -194,6 +194,7 @@
           :schema $ quote $ Fn Input
             -> $ Option FileMethod
             :generics Input
+            :open :decode
         'file-method $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn file-method (path code delay)
             let
@@ -214,7 +215,7 @@
                   , Number
               FileMethod :path filename :code status :delay timeout
           :examples $ []
-          :schema $ quote $ Fn Path Code Delay (-> FileMethod) (:generics Path Code Delay)
+          :schema $ quote $ Fn Path Code Delay (-> FileMethod) (:generics Path Code Delay) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-legacy-defaults)
             :code $ quote $ do
               assert= 202 $ :code $ file-method |fixture.json 202 7
@@ -302,7 +303,7 @@
                             :body $ :body reply
                       , RequestOutcome
                   (:unknown info)
-                    if (enum? info)
+                    if (legacy-enum? info)
                       assert-type
                         do (eprintln 400 info)
                           checked-response $ {} (:code 400) (:message "|Unknown config")
@@ -326,6 +327,10 @@
                         , RequestOutcome
           :examples $ []
           :schema $ quote $ Fn skir.schema/Request node/NodeServerResponseHost (-> RequestOutcome) (:features :io :js-ffi :state)
+        'legacy-enum? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn legacy-enum? (value) (enum? value)
+          :examples $ []
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
         'lookup-route-method $ %{} 'CodeEntry
           :doc "|Use validated standard methods and preserve lazy decoding for extension verbs."
           :code $ quote $ defn lookup-route-method (result method)
@@ -336,14 +341,16 @@
                   get (:raw rule) method
                   (:none) (RouteMethod :missing)
                   (:some raw)
-                    if (nil? raw) (RouteMethod :missing)
-                      match
-                        if
-                          contains? (#{} :get :post :put :delete) method
-                          get (:file-methods rule) method
-                          decode-file-method raw
-                        (:some file) (RouteMethod :file file)
-                        (:none) (RouteMethod :unknown raw)
+                    match (nil->option raw)
+                      (:none) (RouteMethod :missing)
+                      (:some raw)
+                        match
+                          if
+                            contains? (#{} :get :post :put :delete) method
+                            get (:file-methods rule) method
+                            decode-file-method raw
+                          (:some file) (RouteMethod :file file)
+                          (:none) (RouteMethod :unknown raw)
           :examples $ []
           :schema $ quote $ Fn app.path/RouteMatch Tag (-> RouteMethod)
           :tests $ [] $ %{} 'TestEntry (:name |classified-legacy-methods)
@@ -557,16 +564,18 @@
                   , &unit
               true $ raise "|method must be a Map, Enum or nil"
           :examples $ []
-          :schema $ quote $ Fn Input (-> Unit) (:generics Input) (:features :io)
+          :schema $ quote $ Fn Input (-> Unit) (:generics Input) (:features :io) (:open :decode)
         'child-routes $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn child-routes (rule)
             match (get rule :next)
               (:none) ([])
               (:some value)
-                if (nil? value) ([])
-                  map
-                    decode-map-as value $ List $ Map Tag Dynamic
-                    , decode-route
+                match (nil->option value)
+                  (:none) ([])
+                  (:some value)
+                    map
+                      decode-map-as value $ List $ Map Tag Dynamic
+                      , decode-route
           :examples $ []
           :schema $ quote $ Fn (Map Tag T)
             -> $ List app.schema/Route
@@ -580,11 +589,15 @@
                   port $ match (get raw :port)
                     (:none) 7800
                     (:some value)
-                      if (nil? value) 7800 $ decode-map-as value 'Number
+                      match (nil->option value)
+                        (:none) 7800
+                        (:some value) (decode-map-as value 'Number)
                   fallback $ match (get raw :fallback-host)
                     (:none) |
                     (:some value)
-                      if (nil? value) | $ decode-map-as value 'String
+                      match (nil->option value)
+                        (:none) |
+                        (:some value) (decode-map-as value 'String)
                   routes $ decode-map-as
                     .unwrap $ get raw :routes
                     List $ Map Tag Dynamic
@@ -698,11 +711,12 @@
             :features :js-ffi
         'file? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn file? (x)
-            or
-              and (tag? x) (= :file x)
-              and (string? x) (= |file x)
+            match (data-view x)
+              (:tag v) (= v :file)
+              (:string v) (= v |file)
+              _ false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
         'split-path $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn split-path (x)
             -> (split x |/)
