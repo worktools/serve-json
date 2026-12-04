@@ -2,7 +2,7 @@
 
 ### Calcit 0.58.2 升级
 
-候选源码配对 Calcit CLI 和 `@calcit/procs` 0.58.2，按 `deps.cirru` 安装依赖并重新生成 JS；0.0.14 尚未发布正式版。当前使用正式 Skir 0.0.50 与 JS-FFI 0.2.34 的一致依赖图。
+候选源码配对 Calcit CLI 和 `@calcit/procs` 0.58.2，按 `deps.cirru` 安装依赖并重新生成 JS；0.0.14 尚未发布正式版。当前使用正式 Skir 0.0.51 与 JS-FFI 0.2.34 的一致依赖图。
 现有 JSON、JSON5 和 Cirru EDN 配置、嵌套路由及响应格式继续适用。
 
 路由匹配区分匹配和未匹配两种结果，首页路由列表使用具体的路径和方法字段。
