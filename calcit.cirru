@@ -88,10 +88,10 @@
                   content $ node/read-text! config-path
                   raw $ match ext
                     |.cirru $ parse-cirru-edn content
-                    |.json $ -> content js/JSON.parse to-calcit-data tagging-edn
+                    |.json $ -> content js/JSON.parse calcit.js/to-calcit-data tagging-edn
                     |.json5 $ ->
                       .parse (js-cast JSON5 'app.config/Json5ParserHost) content
-                      , to-calcit-data tagging-edn
+                      , calcit.js/to-calcit-data tagging-edn
                     _ $ raise $ str "|Unknown config file: " config-path
                 match (decode-config raw)
                   (:ok config)
@@ -370,7 +370,7 @@
                 lookup-route-method found :head
             :tags $ #{} :unit
         'main! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn main! () (load-console-formatter!)
+          :code $ quote $ defn main! () (calcit.js/load-console-formatter!)
             when-not (load-config!) (node/exit! 1)
             skir/create-server! handle-request! $ Some $ {}
               :port $ :port $ .unwrap-or @*configs schema/default-config
@@ -467,7 +467,7 @@
           :schema $ quote $ Fn (List String) (List app.schema/Route) (-> RouteMatch)
         'letter-number-pattern $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn letter-number-pattern ()
-            js-cast (new js/RegExp |\{[\w\d\-]+\}) 'app.path/RegExpHost
+            js-cast (calcit.js/new js/RegExp |\{[\w\d\-]+\}) 'app.path/RegExpHost
           :examples $ []
           :schema $ quote $ Fn (-> RegExpHost) (:features :js-ffi)
         'list-paths $ %{} 'CodeEntry (:doc |)
