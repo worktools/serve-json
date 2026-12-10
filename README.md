@@ -120,13 +120,13 @@ yarn install --immutable
 caps verify --toolchain
 calcit --check-only --all-defs
 calcit fix --workflow strict --verify
-calcit analyze quality --baseline config/calcit-quality.cirru
+bash scripts/check-calcit-quality.sh
 calcit test --require-match --summary-only
 calcit js
 node --test test/cli-argv.test.mjs test/delay.test.mjs
 ```
 
-Action 使用与原已审查提交对应的精确正式 tag，按既定维护策略接受 tag 可移动风险；原只读权限和不保留 checkout 凭据保持。质量命令在0.35.1已标记废弃，但本轮仍保留原质量基线门禁，不因迁移而删除或放宽。
+Action 使用与原已审查提交对应的精确正式 tag，按既定维护策略接受 tag 可移动风险；原只读权限和不保留 checkout 凭据保持。质量脚本检查弱类型、覆盖率基线及零弃用调用；原门禁保持启用。
 
 入口明确使用 JavaScript/Node 目标。`js-out/` 是构建产物，不提交到 Git，但保留在 npm 包中供 CLI 运行。本项目没有前端页面，不配置 COS/CDN；原 npm 发版流程保留，升级 PR 不自动发布。
 
