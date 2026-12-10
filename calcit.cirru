@@ -711,10 +711,12 @@
             :features :js-ffi
         'file? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn file? (x)
-            match (data-view x)
-              (:tag v) (= v :file)
-              (:string v) (= v |file)
-              _ false
+            match (try-decode-map-as x Tag)
+              (:ok v) (= v :file)
+              (:err _)
+                match (try-decode-map-as x String)
+                  (:ok v) (= v |file)
+                  (:err _) false
           :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
         'split-path $ %{} 'CodeEntry (:doc |)
