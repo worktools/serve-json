@@ -36,7 +36,7 @@
           :schema $ quote Trait
         'Json5ParserHost $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait Json5ParserHost
-            .parse $ Fn app.config/Json5ParserHost String $ -> Dynamic
+            .parse $ Fn app.config/Json5ParserHost String $ -> JsValue
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
@@ -50,6 +50,28 @@
           :examples $ []
           :schema $ quote $ Fn
             -> $ Option String
+        'json->edn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn json->edn (v)
+            hint-fn $ Fn JsonValue $ -> EdnValue
+            match v
+              (:null) (EdnValue :nil)
+              (:bool b) (EdnValue :bool b)
+              (:number n) (EdnValue :number n)
+              (:string s) (EdnValue :string s)
+              (:array xs)
+                EdnValue :list $ map xs json->edn
+              (:object m)
+                EdnValue :map $ .foldl
+                  &set:to-list $ keys m
+                  {}
+                  fn (acc k)
+                    hint-fn $ Fn (Map EdnValue EdnValue) String $ -> (Map EdnValue EdnValue)
+                    match (get m k)
+                      (:some item)
+                        assoc acc (EdnValue :tag k) (json->edn item)
+                      (:none) acc
+          :examples $ []
+          :schema $ quote $ Fn JsonValue (-> EdnValue)
         'load-config! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn load-config! ()
             let
@@ -82,28 +104,39 @@
           :schema $ quote $ Fn (-> Bool) (:features :io :js-ffi :state)
         'load-config-from-file! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn load-config-from-file! (config-path)
-            try
-              let
+            match
+              try-js $ let
                   ext $ node/path-extname config-path
                   content $ node/read-text! config-path
-                  raw $ match ext
-                    |.cirru $ parse-cirru-edn content
-                    |.json $ -> content js/JSON.parse calcit.js/to-calcit-data tagging-edn
-                    |.json5 $ ->
-                      .parse (js-cast JSON5 'app.config/Json5ParserHost) content
-                      , calcit.js/to-calcit-data tagging-edn
-                    _ $ raise $ str "|Unknown config file: " config-path
-                match (decode-config raw)
-                  (:ok config)
-                    do
-                      reset! *configs $ Some config
-                      println "|Loaded config from" config-path
-                      , true
-                  (:err message)
-                    do (eprintln message) false
-              fn (error)
-                eprintln $ str error
-                , false
+                match ext
+                  |.cirru $ edn:parse content
+                  |.json $ match (json:parse content)
+                    (:ok j)
+                      Result :ok $ json->edn j
+                    (:err e) (Result :err e)
+                  |.json5 $ let
+                      parsed $ .parse (js-cast JSON5 'app.config/Json5ParserHost) content
+                      json-text $ decode-map-as (js/JSON.stringify parsed) 'String
+                    match (json:parse json-text)
+                      (:ok j)
+                        Result :ok $ json->edn j
+                      (:err e) (Result :err e)
+                  _ $ Result :err $ str "|Unknown config file: " config-path
+              (:err error)
+                do (eprintln error) false
+              (:ok raw-res)
+                match raw-res
+                  (:err error)
+                    do (eprintln error) false
+                  (:ok raw)
+                    match (decode-config raw)
+                      (:ok config)
+                        do
+                          reset! *configs $ Some config
+                          println "|Loaded config from" config-path
+                          , true
+                      (:err message)
+                        do (eprintln message) false
           :examples $ []
           :schema $ quote $ Fn String (-> Bool) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
@@ -155,7 +188,7 @@
           :schema $ quote UnionDef
         'RouteMethod $ %{} 'CodeEntry
           :doc "|Distinguish missing methods, checked file handlers and raw diagnostic input."
-          :code $ quote $ defenum RouteMethod (:missing) (:file FileMethod) (:unknown Dynamic)
+          :code $ quote $ defenum RouteMethod (:missing) (:file FileMethod) (:unknown EdnValue)
           :examples $ []
           :schema $ quote EnumDef
         'checked-response $ %{} 'CodeEntry (:doc |)
@@ -172,58 +205,101 @@
           :schema $ quote $ Fn (-> ProxyHost) (:features :js-ffi)
         'decode-file-method $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-file-method (info)
-            cond
-                and (map? info)
-                  match (get info :type)
-                    (:some kind) (file? kind)
-                    (:none) false
+            match info
+              (:map m)
                 let
-                    path $ .unwrap-or (get info :file) |
-                    code $ .unwrap-or (get info :code) 200
-                    delay $ .unwrap-or (get info :delay) 0
-                  Some $ file-method path code delay
-              (enum? info)
-                match info
-                  (:file code path)
-                    Some $ file-method path code 0
-                  (:file code path delay)
-                    Some $ file-method path code delay
-                  _ None
-              true None
+                    is-file $ match
+                      get m $ EdnValue :tag |type
+                      (:some item)
+                        match item
+                          (:tag s) (= s |file)
+                          (:string s) (= s |file)
+                          _ false
+                      (:none) false
+                  if is-file (decode-file-method-map m) None
+              (:list xs)
+                let
+                    is-file $ match (nth xs 0)
+                      (:some item)
+                        match item
+                          (:tag s) (= s |file)
+                          _ false
+                      (:none) false
+                    code-opt $ match (nth xs 1)
+                      (:some item)
+                        match item
+                          (:number n) (Some n)
+                          _ None
+                      (:none) None
+                    path-opt $ match (nth xs 2)
+                      (:some item)
+                        match item
+                          (:string s) (Some s)
+                          _ None
+                      (:none) None
+                  if is-file
+                    match code-opt
+                      (:some code)
+                        match path-opt
+                          (:some path)
+                            let
+                                delay $ .unwrap-or (nth xs 3) (EdnValue :nil)
+                              Some $ file-method path (EdnValue :number code) delay
+                          (:none) None
+                      (:none) None
+                    , None
+              _ None
           :examples $ []
-          :schema $ quote $ Fn Input
+          :schema $ quote $ Fn EdnValue
             -> $ Option FileMethod
-            :generics Input
-            :open :decode
-        'file-method $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn file-method (path code delay)
+        'decode-file-method-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-file-method-map (m)
+            hint-fn $ Fn (Map EdnValue EdnValue)
+              -> $ Option FileMethod
             let
-                filename $ decode-map-as path 'String
-                status $ decode-map-as
-                  if
-                    or (nil? code)
-                      and (bool? code)
-                        not $ decode-map-as code Bool
-                    , 200 code
-                  , Number
-                timeout $ decode-map-as
-                  if
-                    or (nil? delay)
-                      and (bool? delay)
-                        not $ decode-map-as delay Bool
-                    , 0 delay
-                  , Number
+                path $ match
+                  get m $ EdnValue :tag |file
+                  (:some item)
+                    match item
+                      (:string s) s
+                      _ |
+                  (:none) |
+                code $ .unwrap-or
+                  get m $ EdnValue :tag |code
+                  EdnValue :number 200
+                delay $ .unwrap-or
+                  get m $ EdnValue :tag |delay
+                  EdnValue :number 0
+              Some $ file-method path code delay
+          :examples $ []
+          :schema $ quote $ Fn (Map EdnValue EdnValue)
+            -> $ Option FileMethod
+        'file-method $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn file-method (filename code delay)
+            let
+                status $ match code
+                  (:number n) n
+                  (:nil) 200
+                  (:bool b)
+                    if b (raise "|file method :code must be a number") 200
+                  _ $ raise "|file method :code must be a number"
+                timeout $ match delay
+                  (:number n) n
+                  (:nil) 0
+                  (:bool b)
+                    if b (raise "|file method :delay must be a number") 0
+                  _ $ raise "|file method :delay must be a number"
               FileMethod :path filename :code status :delay timeout
           :examples $ []
-          :schema $ quote $ Fn Path Code Delay (-> FileMethod) (:generics Path Code Delay) (:open :decode)
+          :schema $ quote $ Fn String EdnValue EdnValue (-> FileMethod)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-legacy-defaults)
             :code $ quote $ do
-              assert= 202 $ :code $ file-method |fixture.json 202 7
-              assert= 7 $ :delay $ file-method |fixture.json 202 7
-              assert= 0 $ :code $ file-method |fixture.json 0 0
-              assert= 200 $ :code $ file-method |fixture.json nil nil
-              assert= 200 $ :code $ file-method |fixture.json false false
-              assert= 0 $ :delay $ file-method |fixture.json false false
+              assert= 202 $ :code $ file-method |fixture.json (EdnValue :number 202) (EdnValue :number 7)
+              assert= 7 $ :delay $ file-method |fixture.json (EdnValue :number 202) (EdnValue :number 7)
+              assert= 0 $ :code $ file-method |fixture.json (EdnValue :number 0) (EdnValue :number 0)
+              assert= 200 $ :code $ file-method |fixture.json (EdnValue :nil) (EdnValue :nil)
+              assert= 200 $ :code $ file-method |fixture.json (EdnValue :bool false) (EdnValue :bool false)
+              assert= 0 $ :delay $ file-method |fixture.json (EdnValue :bool false) (EdnValue :bool false)
             :tags $ #{} :unit
         'handle-request! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn handle-request! (req res)
@@ -248,9 +324,8 @@
                     checked-response $ {} (:code 200) (:message |OK)
                       :headers $ .merge cors-header schema/json-header
                       :body $ js/JSON.stringify
-                        to-js-data $ {}
-                          :message $ str "|This is a data mocking server."
-                          :choices $ encode-map-as (list-paths routes) (List app.path/PathChoice)
+                        js-object (:message "|This is a data mocking server.")
+                          :choices $ calcit.js/to-js-data $ encode-map-as (list-paths routes) (List app.path/PathChoice)
                         , nil 2
                     , RequestOutcome
                 (= :options request-method)
@@ -267,12 +342,11 @@
                     if (not= fallback-host |)
                       do
                         println $ .gray (chalk-host) (str "|proxy to " fallback-host "| " pathname)
-                        try
-                          .web @*proxy original-request res $ js-object $ :target fallback-host
-                          fn (err)
-                            {} (:code 500) (:message "|Failed to access fallback host")
-                              :headers $ .merge cors-header schema/json-header
-                              :body err
+                        match
+                          try-js $ .web @*proxy original-request res $ js-object (:target fallback-host)
+                          (:ok _) &unit
+                          (:err err)
+                            do (eprintln "|Failed to access fallback host" err) &unit
                         assert-type :effect RequestOutcome
                       assert-type
                         do (println 404 pathname)
@@ -283,10 +357,12 @@
                                 :message $ str "|No matching path for " pathname
                                 :reason $ match rule-result
                                   (:found rule)
-                                    to-js-data $ {} (:ok? true)
-                                      :rule $ :raw rule
+                                    js-object (:ok? true)
+                                      :rule $ calcit.js/to-js-data $ :raw rule
                                   (:missing remaining choices)
-                                    to-js-data $ {} (:ok? false) (:segments remaining) (:choices choices)
+                                    js-object (:ok? false)
+                                      :segments $ calcit.js/to-js-data remaining
+                                      :choices $ calcit.js/to-js-data choices
                               , nil 2
                         , RequestOutcome
                   (:file file)
@@ -311,7 +387,7 @@
                             :body $ js/JSON.stringify
                               js-object
                                 :message $ str "|No matching path for " pathname
-                                :reason $ to-js-data info
+                                :reason $ calcit.js/to-js-data info
                               , nil 2
                         , RequestOutcome
                       assert-type
@@ -321,33 +397,37 @@
                             :body $ js/JSON.stringify $ js-object (:code 400) (:message "|Unknown rule")
                               :rule $ match rule-result
                                 (:found rule)
-                                  to-js-data $ :raw rule
+                                  calcit.js/to-js-data $ :raw rule
                                 (:missing _ _) (js-object)
-                              :info $ to-js-data info
+                              :info $ calcit.js/to-js-data info
                         , RequestOutcome
           :examples $ []
           :schema $ quote $ Fn skir.schema/Request node/NodeServerResponseHost (-> RequestOutcome) (:features :io :js-ffi :state)
         'legacy-enum? $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn legacy-enum? (value) (enum? value)
+          :code $ quote $ defn legacy-enum? (value)
+            match value
+              (:list _) true
+              _ false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn EdnValue (-> Bool)
         'lookup-route-method $ %{} 'CodeEntry
           :doc "|Use validated standard methods and preserve lazy decoding for extension verbs."
           :code $ quote $ defn lookup-route-method (result method)
             match result
               (:missing _ _) (RouteMethod :missing)
               (:found rule)
-                match
-                  get (:raw rule) method
-                  (:none) (RouteMethod :missing)
-                  (:some raw)
-                    match (nil->option raw)
-                      (:none) (RouteMethod :missing)
-                      (:some raw)
-                        match
+                let
+                    method-key $ to-string method
+                  match
+                    get (:raw rule) method-key
+                    (:none) (RouteMethod :missing)
+                    (:some raw)
+                      match raw
+                        (:nil) (RouteMethod :missing)
+                        _ $ match
                           if
-                            contains? (#{} :get :post :put :delete) method
-                            get (:file-methods rule) method
+                            contains? (#{} |get |post |put |delete) method-key
+                            get (:file-methods rule) method-key
                             decode-file-method raw
                           (:some file) (RouteMethod :file file)
                           (:none) (RouteMethod :unknown raw)
@@ -355,10 +435,12 @@
           :schema $ quote $ Fn app.path/RouteMatch Tag (-> RouteMethod)
           :tests $ [] $ %{} 'TestEntry (:name |classified-legacy-methods)
             :code $ quote $ let
-                raw $ {} (:path |/example) (:post nil)
-                  :get $ :: :file 202 |fixture.json
-                  :head $ :: :other 400 |legacy
-                route $ app.router/decode-route raw
+                raw $ {}
+                  |path $ EdnValue :string |/example
+                  |post $ EdnValue :nil
+                  |get $ EdnValue :list $ [] (EdnValue :tag |file) (EdnValue :number 202) (EdnValue :string |fixture.json)
+                  |head $ EdnValue :list $ [] (EdnValue :tag |other) (EdnValue :number 400) (EdnValue :string |legacy)
+                route $ .unwrap $ app.router/decode-route raw
                 found $ app.path/RouteMatch :found route
               assert= (RouteMethod :missing) (lookup-route-method found :post)
               assert= (RouteMethod :missing) (lookup-route-method found :patch)
@@ -366,7 +448,7 @@
                 RouteMethod :file $ FileMethod :path |fixture.json :code 202 :delay 0
                 lookup-route-method found :get
               assert=
-                RouteMethod :unknown $ :: :other 400 |legacy
+                RouteMethod :unknown $ EdnValue :list $ [] (EdnValue :tag |other) (EdnValue :number 400) (EdnValue :string |legacy)
                 lookup-route-method found :head
             :tags $ #{} :unit
         'main! $ %{} 'CodeEntry (:doc |)
@@ -391,25 +473,25 @@
                   println $ .gray (chalk-host) (str |sending "| " mock-path "| to " pathname)
                   delay! delay $ fn ()
                     fs/readFile mock-path |utf8 $ fn (err content)
-                      try
-                        let
-                            body $ decode-map-as
-                              js/JSON.stringify
-                                .parse (js-cast JSON5 'app.config/Json5ParserHost) (decode-map-as content 'String)
-                                , nil 2
-                              , String
+                      hint-fn $ Fn (JsNullish JsObject) (JsNullish String) (-> Unit) (:features :io :js-ffi)
+                      match
+                        try-js $ decode-map-as
+                          js/JSON.stringify
+                            .parse (js-cast JSON5 'app.config/Json5ParserHost)
+                              .unwrap-or (js-nullish->option content) |
+                            , nil 2
+                          , String
+                        (:ok body)
                           send! $ FileReply :code code :message |OK :headers (.merge cors-header schema/json-header) :body body
-                        fn (e)
-                          shared/console-error! $ str e
-                          let
-                              body $ decode-map-as
-                                js/JSON.stringify
-                                  js-object (:message |Error)
-                                    :msg $ str e
-                                    :error e
-                                  , nil 2
-                                , String
-                            send! $ FileReply :code 500 :message |Error :headers (.merge cors-header schema/json-header) :body body
+                        (:err e)
+                          do (shared/console-error! e)
+                            let
+                                body $ decode-map-as
+                                  js/JSON.stringify
+                                    js-object (:message |Error) (:msg e) (:error e)
+                                    , nil 2
+                                  , String
+                              send! $ FileReply :code 500 :message |Error :headers (.merge cors-header schema/json-header) :body body
                     , &unit
               , &unit
             , &unit
@@ -433,7 +515,7 @@
       :defs $ {}
         'PathChoice $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct PathChoice (:path String)
-            :methods $ List Tag
+            :methods $ List String
           :examples $ []
           :schema $ quote StructDef
         'RegExpHost $ %{} 'CodeEntry (:doc |)
@@ -478,7 +560,7 @@
                   path $ :path rule
                   methods $ &set:to-list $ exclude
                     keys $ :raw rule
-                    , :path :next
+                    , |path |next
                 concat
                   [] $ PathChoice :path path :methods methods
                   map
@@ -519,147 +601,328 @@
               when-not (empty? extra) (eprintln "|Unknown configuration keys:" extra)
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (Map Tag T) (Set Tag) (-> Unit) (:generics T) (:features :io)
+          :schema $ quote $ Fn (Map String T) (Set String) (-> Unit) (:generics T) (:features :io)
         'check-method! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn check-method! (value)
-            cond
-                nil? value
-                , &unit
-              (map? value)
+            match value
+              (:nil) (Result :ok &unit)
+              (:map _)
+                match (edn-map->string-map value)
+                  (:err e) (Result :err e)
+                  (:ok data)
+                    do
+                      check-keys! data $ #{} |type |file |code |delay
+                      let
+                          type-ok $ match (get data |type)
+                            (:some item)
+                              match item
+                                (:tag s) (= s |file)
+                                (:string s) (= s |file)
+                                _ false
+                            (:none) false
+                          file-ok $ match (get data |file)
+                            (:some item)
+                              match item
+                                (:string _) true
+                                _ false
+                            (:none) false
+                          code-ok $ match (get data |code)
+                            (:none) true
+                            (:some item)
+                              match item
+                                (:nil) true
+                                (:number _) true
+                                _ false
+                          delay-ok $ match (get data |delay)
+                            (:none) true
+                            (:some item)
+                              match item
+                                (:nil) true
+                                (:number _) true
+                                _ false
+                        cond
+                            not type-ok
+                            Result :err "|method.type must be file"
+                          (not file-ok) (Result :err "|method.file must be a string")
+                          (not code-ok) (Result :err "|method.code must be a number")
+                          (not delay-ok) (Result :err "|method.delay must be a number")
+                          true $ Result :ok &unit
+              (:list xs)
                 let
-                    data $ decode-map-as value $ Map Tag Dynamic
-                  check-keys! data $ #{} :type :file :code :delay
-                  when-not
-                    file? $ .unwrap $ get data :type
-                    raise "|method.type must be file"
-                  decode-map-as
-                    .unwrap $ get data :file
-                    , 'String
-                  .foldl ([] :code :delay) &unit $ fn (_acc key)
-                    hint-fn $ Fn Unit Tag $ -> Unit
-                    match (get data key)
-                      (:none) &unit
+                    len $ count xs
+                    code-ok $ match (nth xs 1)
                       (:some item)
-                        when (non-nil? item) (decode-map-as item 'Number)
-                    , &unit
-                  , &unit
-              (enum? value)
-                do
-                  when-not
-                    or
-                      = (count value) 3
-                      = (count value) 4
-                    raise "|method Enum must contain tag, code, file and optional delay"
-                  decode-map-as
-                    .unwrap $ nth value 1
-                    , 'Number
-                  decode-map-as
-                    .unwrap $ nth value 2
-                    , 'String
-                  when
-                    = (count value) 4
-                    decode-map-as
-                      .unwrap $ nth value 3
-                      , 'Number
-                  , &unit
-              true $ raise "|method must be a Map, Enum or nil"
+                        match item
+                          (:number _) true
+                          _ false
+                      (:none) false
+                    file-ok $ match (nth xs 2)
+                      (:some item)
+                        match item
+                          (:string _) true
+                          _ false
+                      (:none) false
+                    delay-ok $ if (= len 4)
+                      match (nth xs 3)
+                        (:some item)
+                          match item
+                            (:number _) true
+                            _ false
+                        (:none) false
+                      , true
+                  if
+                    and
+                      or (= len 3) (= len 4)
+                      , code-ok file-ok delay-ok
+                    Result :ok &unit
+                    Result :err "|method list must contain tag, code, file and optional delay"
+              _ $ Result :err "|method must be a Map, List or nil"
           :examples $ []
-          :schema $ quote $ Fn Input (-> Unit) (:generics Input) (:features :io) (:open :decode)
+          :schema $ quote $ Fn EdnValue
+            -> $ Result Unit String
+            :features :io
         'child-routes $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn child-routes (rule)
-            match (get rule :next)
-              (:none) ([])
-              (:some value)
-                match (nil->option value)
-                  (:none) ([])
-                  (:some value)
-                    map
-                      decode-map-as value $ List $ Map Tag Dynamic
-                      , decode-route
+            match (get rule |next)
+              (:none)
+                Result :ok $ []
+              (:some next-val)
+                match next-val
+                  (:nil)
+                    Result :ok $ []
+                  (:list xs)
+                    .foldl xs
+                      Result :ok $ []
+                      fn (acc item)
+                        hint-fn $ Fn
+                          Result (List app.schema/Route) String
+                          , EdnValue
+                            -> $ Result (List app.schema/Route) String
+                            :features :io
+                        match acc
+                          (:err e) (Result :err e)
+                          (:ok out)
+                            match (edn-map->string-map item)
+                              (:err e) (Result :err e)
+                              (:ok m)
+                                match (decode-route m)
+                                  (:err e) (Result :err e)
+                                  (:ok r)
+                                    Result :ok $ append out r
+                  _ $ Result :err "|route :next must be a list"
           :examples $ []
-          :schema $ quote $ Fn (Map Tag T)
-            -> $ List app.schema/Route
-            :generics T
+          :schema $ quote $ Fn (Map String EdnValue)
+            -> $ Result (List app.schema/Route) String
             :features :io
         'decode-config $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-config (input)
-            try
-              let
-                  raw $ decode-map-as input $ Map Tag Dynamic
-                  port $ match (get raw :port)
-                    (:none) 7800
-                    (:some value)
-                      match (nil->option value)
-                        (:none) 7800
-                        (:some value) (decode-map-as value 'Number)
-                  fallback $ match (get raw :fallback-host)
-                    (:none) |
-                    (:some value)
-                      match (nil->option value)
-                        (:none) |
-                        (:some value) (decode-map-as value 'String)
-                  routes $ decode-map-as
-                    .unwrap $ get raw :routes
-                    List $ Map Tag Dynamic
-                when-not
-                  and (.integer? port) (>= port 0) (<= port 65535)
-                  raise "|port must be an integer between 0 and 65535"
-                check-keys! raw $ #{} :port :fallback-host :routes
-                Result :ok $ Config :port port :fallback-host fallback :routes $ map routes decode-route
-              fn (error)
-                Result :err $ str error
+            match (edn-map->string-map input)
+              (:err e)
+                Result :err $ str e
+              (:ok raw)
+                let
+                    port-res $ match (get raw |port)
+                      (:none) (Result :ok 7800)
+                      (:some item)
+                        match item
+                          (:nil) (Result :ok 7800)
+                          (:number n)
+                            if
+                              and (.integer? n) (>= n 0) (<= n 65535)
+                              Result :ok n
+                              Result :err "|port must be an integer between 0 and 65535"
+                          _ $ Result :err "|port must be a number"
+                    fallback-res $ match (get raw |fallback-host)
+                      (:none) (Result :ok |)
+                      (:some item)
+                        match item
+                          (:nil) (Result :ok |)
+                          (:string s) (Result :ok s)
+                          _ $ Result :err "|fallback-host must be a string"
+                    routes-res $ decode-routes-opt $ get raw |routes
+                  match port-res
+                    (:err e)
+                      Result :err $ str e
+                    (:ok port)
+                      match fallback-res
+                        (:err e)
+                          Result :err $ str e
+                        (:ok fallback)
+                          match routes-res
+                            (:err e)
+                              Result :err $ str e
+                            (:ok routes)
+                              do
+                                check-keys! raw $ #{} |port |fallback-host |routes
+                                Result :ok $ Config :port port :fallback-host fallback :routes routes
           :examples $ []
-          :schema $ quote $ Fn Input
+          :schema $ quote $ Fn EdnValue
             -> $ Result Config String
-            :generics Input
             :features :io
           :tests $ [] $ %{} 'TestEntry (:name |port-range)
             :code $ quote $ do
               .each ([] 0 7800 65535)
                 fn (port)
                   match
-                    decode-config $ {} (:port port)
-                      :routes $ []
+                    decode-config $ EdnValue :map $ {}
+                        EdnValue :tag |port
+                        EdnValue :number port
+                      (EdnValue :tag |routes)
+                        EdnValue :list $ []
                     (:ok config)
                       assert= port $ :port config
                     (:err message) (raise message)
               .each ([] -1 1.5 65536)
                 fn (port)
                   match
-                    decode-config $ {} (:port port)
-                      :routes $ []
+                    decode-config $ EdnValue :map $ {}
+                        EdnValue :tag |port
+                        EdnValue :number port
+                      (EdnValue :tag |routes)
+                        EdnValue :list $ []
                     (:ok config) (raise "|invalid port accepted")
                     (:err message)
                       assert= true $ .includes? message |port
         'decode-route $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-route (route)
-            check-keys! route $ #{} :path :get :post :put :delete :next
-            let
-                file-methods $ .foldl ([] :get :post :put :delete) ({})
-                  fn (methods key)
-                    match (get route key)
-                      (:none) methods
-                      (:some raw)
-                        do (check-method! raw)
-                          match (app.main/decode-file-method raw)
-                            (:some method) (assoc methods key method)
-                            (:none) methods
-              app.schema/Route :path
-                decode-map-as
-                  .unwrap $ get route :path
-                  , String
-                , :raw route :file-methods file-methods :children $ child-routes route
+            check-keys! route $ #{} |path |get |post |put |delete |next
+            match (decode-route-methods route)
+              (:err e)
+                Result :err $ str e
+              (:ok file-methods)
+                match (get route |path)
+                  (:some path-val)
+                    match path-val
+                      (:string path)
+                        match (child-routes route)
+                          (:err e)
+                            Result :err $ str e
+                          (:ok children)
+                            Result :ok $ app.schema/Route :path path :raw route :file-methods file-methods :children children
+                      _ $ Result :err "|route :path must be a string"
+                  (:none) (Result :err "|route :path must be a string")
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Field) (-> app.schema/Route) (:generics Field) (:features :io)
+          :schema $ quote $ Fn (Map String EdnValue)
+            -> $ Result app.schema/Route String
+            :features :io
           :tests $ [] $ %{} 'TestEntry (:name |legacy-file-method-and-nil)
             :code $ quote $ let
-                route $ decode-route $ {} (:path |legacy) (:post nil)
-                  :get $ :: :file 202 |fixture.json
-              assert= None $ get (:file-methods route) :post
+                route $ .unwrap $ decode-route
+                  {}
+                    |path $ EdnValue :string |legacy
+                    |post $ EdnValue :nil
+                    |get $ EdnValue :list $ [] (EdnValue :tag |file) (EdnValue :number 202) (EdnValue :string |fixture.json)
+              assert= None $ get (:file-methods route) |post
               assert=
                 Some $ app.main/FileMethod :path |fixture.json :code 202 :delay 0
-                get (:file-methods route) :get
+                get (:file-methods route) |get
             :tags $ #{} :unit
+        'decode-route-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-route-list (xs)
+            hint-fn $ Fn (List EdnValue)
+              -> $ Result (List app.schema/Route) String
+              :features :io
+            .foldl xs
+              Result :ok $ []
+              fn (acc route-item)
+                hint-fn $ Fn
+                  Result (List app.schema/Route) String
+                  , EdnValue
+                    -> $ Result (List app.schema/Route) String
+                    :features :io
+                match acc
+                  (:err e) (Result :err e)
+                  (:ok out)
+                    match (edn-map->string-map route-item)
+                      (:err e) (Result :err e)
+                      (:ok m)
+                        match (decode-route m)
+                          (:err e) (Result :err e)
+                          (:ok r)
+                            Result :ok $ append out r
+          :examples $ []
+          :schema $ quote $ Fn (List EdnValue)
+            -> $ Result (List app.schema/Route) String
+            :features :io
+        'decode-route-methods $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-route-methods (route)
+            hint-fn $ Fn (Map String EdnValue)
+              -> $ Result (Map String app.main/FileMethod) String
+              :features :io
+            .foldl ([] |get |post |put |delete)
+              Result :ok $ {}
+              fn (acc key)
+                hint-fn $ Fn
+                  Result (Map String app.main/FileMethod) String
+                  , String
+                    -> $ Result (Map String app.main/FileMethod) String
+                    :features :io
+                match acc
+                  (:err e) (Result :err e)
+                  (:ok methods)
+                    match (get route key)
+                      (:none) (Result :ok methods)
+                      (:some raw)
+                        match (check-method! raw)
+                          (:err e) (Result :err e)
+                          (:ok _)
+                            match (app.main/decode-file-method raw)
+                              (:some method)
+                                Result :ok $ assoc methods key method
+                              (:none) (Result :ok methods)
+          :examples $ []
+          :schema $ quote $ Fn (Map String EdnValue)
+            -> $ Result (Map String app.main/FileMethod) String
+            :features :io
+        'decode-routes-opt $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-routes-opt (opt)
+            hint-fn $ Fn (Option EdnValue)
+              -> $ Result (List app.schema/Route) String
+              :features :io
+            let
+                xs-opt $ match opt
+                  (:some item)
+                    match item
+                      (:list xs) (Some xs)
+                      _ None
+                  (:none) None
+              match xs-opt
+                (:some xs) (decode-route-list xs)
+                (:none) (Result :err "|routes must be a list")
+          :examples $ []
+          :schema $ quote $ Fn (Option EdnValue)
+            -> $ Result (List app.schema/Route) String
+            :features :io
+        'edn-map->string-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-map->string-map (value)
+            hint-fn $ Fn EdnValue $ ->
+              Result (Map String EdnValue) String
+            match value
+              (:map m)
+                .foldl
+                  &set:to-list $ keys m
+                  Result :ok $ {}
+                  fn (acc k)
+                    hint-fn $ Fn
+                      Result (Map String EdnValue) String
+                      , EdnValue $ ->
+                        Result (Map String EdnValue) String
+                    match acc
+                      (:err e) (Result :err e)
+                      (:ok out)
+                        match (get m k)
+                          (:none) (Result :ok out)
+                          (:some item)
+                            match k
+                              (:tag s)
+                                Result :ok $ assoc out s item
+                              (:string s)
+                                Result :ok $ assoc out s item
+                              _ $ Result :err "|expected tag or string key in map"
+              _ $ Result :err "|expected a map"
+          :examples $ []
+          :schema $ quote $ Fn EdnValue
+            -> $ Result (Map String EdnValue) String
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.router
           :require
@@ -674,9 +937,9 @@
           :schema $ quote StructDef
         'Route $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Route (:path String)
-            :raw $ Map Tag Dynamic
+            :raw $ Map String EdnValue
             :children $ List app.schema/Route
-            :file-methods $ Map Tag app.main/FileMethod
+            :file-methods $ Map String app.main/FileMethod
           :examples $ []
           :schema $ quote StructDef
         'default-config $ %{} 'CodeEntry (:doc |)

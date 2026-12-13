@@ -48,7 +48,7 @@ test('loads valid config and reloads it through the actual Node file watcher', {
     writeFileSync(path, JSON.stringify({ port: 0, routes: [] }))
     process.argv = [...previousArgv.slice(0, 2), path]
     assert.equal(config.load_config_$x_(), true)
-    const port = () => c._$n_struct_$o_get(c.deref(config._$s_configs).extra[0], c.newTag('port'))
+    const port = () => c.deref(config._$s_configs).fields[0].port
     assert.equal(port(), 0)
     // Let watchFile establish its initial stat before making a real file change.
     await pause(200)
