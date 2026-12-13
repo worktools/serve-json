@@ -1,9 +1,9 @@
 ## Serve JSON
 
-### Calcit 0.61.0 升级
+### Calcit 0.62.0-alpha.5 升级
 
-候选源码配对 Calcit CLI 和 `@calcit/procs` 0.61.0，按 `deps.cirru` 安装依赖并重新生成 JS；0.0.14 尚未发布正式版。当前使用正式 Skir 0.0.51 与 JS-FFI 0.2.34 的一致依赖图。
-现有 JSON、JSON5 和 Cirru EDN 配置、嵌套路由及响应格式继续适用。
+源码配对 Calcit CLI 和 `@calcit/procs` 0.62.0-alpha.5，按 `deps.cirru` 安装依赖并重新生成 JS（版本 `0.0.15`）。当前使用 Skir 0.0.54 与 JS-FFI 0.2.44 的一致依赖图。
+现有 JSON、JSON5 和 Cirru EDN 配置、嵌套路由及响应格式继续适用；配置解析与路由解码已迁移至闭合的 `EdnValue` / `JsonValue` 与 `try-js`，零弃用 API 调用并完整支持 Typed Core JS 生成。
 
 路由匹配区分匹配和未匹配两种结果，首页路由列表使用具体的路径和方法字段。
 这些内部类型在 HTTP 输出处按原有结构序列化。
@@ -112,7 +112,7 @@ When `:fallback-host` is specified, it will be used as a default proxy target wh
 
 ### 开发
 
-使用配对的正式 Calcit / `@calcit/procs` 0.61.0、caps 0.1.2、Node.js 24、Yarn 4.18.0 和 `jq`（质量检查脚本需要）。正式配对的完整验收在 Linux CI 中执行；本地先前 alpha 配对结果不作为正式版验收。npm 与模块版本统一为待发布的 0.0.14，本轮不发布。新解析 npm 包至少发布60分钟，无单包例外；原锁文件按 immutable 安装。安装依赖后检查并编译 CLI：
+使用配对的 Calcit / `@calcit/procs` 0.62.0-alpha.5、caps 0.1.2、Node.js 24、Yarn 4.18.0 和 `jq`（质量检查脚本需要）。npm 与模块版本统一为 `0.0.15`。`.yarnrc.yml` 预批 `@calcit/procs@0.62.0-alpha.5`；安装依赖后检查并编译 CLI：
 
 ```bash
 caps --strict --ci
