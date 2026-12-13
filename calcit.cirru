@@ -52,26 +52,81 @@
             -> $ Option String
         'json->edn $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn json->edn (v)
-            hint-fn $ Fn JsonValue $ -> EdnValue
             match v
-              (:null) (EdnValue :nil)
-              (:bool b) (EdnValue :bool b)
-              (:number n) (EdnValue :number n)
-              (:string s) (EdnValue :string s)
+              (:null)
+                Result :ok $ EdnValue :nil
+              (:bool b)
+                Result :ok $ EdnValue :bool b
+              (:number n)
+                Result :ok $ EdnValue :number n
+              (:string s)
+                Result :ok $ EdnValue :string s
               (:array xs)
-                EdnValue :list $ map xs json->edn
+                match (json->edn-list xs)
+                  (:err e)
+                    Result :err $ str e
+                  (:ok list-val)
+                    Result :ok $ EdnValue :list list-val
               (:object m)
-                EdnValue :map $ .foldl
-                  &set:to-list $ keys m
-                  {}
-                  fn (acc k)
-                    hint-fn $ Fn (Map EdnValue EdnValue) String $ -> (Map EdnValue EdnValue)
-                    match (get m k)
-                      (:some item)
-                        assoc acc (EdnValue :tag k) (json->edn item)
-                      (:none) acc
+                match (json->edn-object m)
+                  (:err e)
+                    Result :err $ str e
+                  (:ok out-map)
+                    Result :ok $ EdnValue :map out-map
           :examples $ []
-          :schema $ quote $ Fn JsonValue (-> EdnValue)
+          :schema $ quote $ Fn JsonValue
+            -> $ Result EdnValue String
+        'json->edn-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn json->edn-list (xs)
+            .foldl xs
+              Result :ok $ []
+              fn (acc item)
+                hint-fn $ Fn
+                  Result (List EdnValue) String
+                  , JsonValue $ ->
+                    Result (List EdnValue) String
+                match acc
+                  (:err e) (Result :err e)
+                  (:ok out)
+                    match (json->edn item)
+                      (:err e) (Result :err e)
+                      (:ok ev)
+                        Result :ok $ append out ev
+          :examples $ []
+          :schema $ quote $ Fn (List JsonValue)
+            -> $ Result (List EdnValue) String
+        'json->edn-object $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn json->edn-object (m)
+            .foldl
+              &set:to-list $ keys m
+              Result :ok $ {}
+              fn (acc k)
+                hint-fn $ Fn
+                  Result (Map EdnValue EdnValue) String
+                  , String $ ->
+                    Result (Map EdnValue EdnValue) String
+                match acc
+                  (:err e) (Result :err e)
+                  (:ok out)
+                    let
+                        norm-k $ if
+                          and (.starts-with? k |:)
+                            > (count k) 1
+                          .slice k 1
+                          , k
+                        tag-k $ EdnValue :tag norm-k
+                      if (contains? out tag-k)
+                        Result :err $ str "|duplicate key after normalization: " norm-k
+                        match (get m k)
+                          (:none) (Result :ok out)
+                          (:some item)
+                            match (json->edn item)
+                              (:err e) (Result :err e)
+                              (:ok ev)
+                                Result :ok $ assoc out tag-k ev
+          :examples $ []
+          :schema $ quote $ Fn (Map String JsonValue)
+            -> $ Result (Map EdnValue EdnValue) String
         'load-config! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn load-config! ()
             let
@@ -109,18 +164,32 @@
                   ext $ node/path-extname config-path
                   content $ node/read-text! config-path
                 match ext
-                  |.cirru $ edn:parse content
+                  |.cirru $ let
+                      normalized $ .replace (.replace content "|:: :file " "|[] :file ") "|:: :file\n" "|[] :file\n"
+                    edn:parse normalized
                   |.json $ match (json:parse content)
-                    (:ok j)
-                      Result :ok $ json->edn j
-                    (:err e) (Result :err e)
+                    (:ok j) (json->edn j)
+                    (:err e)
+                      Result :err $ str e
                   |.json5 $ let
                       parsed $ .parse (js-cast JSON5 'app.config/Json5ParserHost) content
-                      json-text $ decode-map-as (js/JSON.stringify parsed) 'String
+                      json-text $ decode-map-as
+                        js/JSON.stringify parsed $ fn (_k v)
+                          hint-fn $ Fn String JsValue (-> JsValue) (:features :js-ffi)
+                          when
+                            and
+                              not $ js-value:nullish? v
+                              =
+                                decode-map-as (js/Object.prototype.toString.call v) 'String
+                                , "|[object Number]"
+                              not $ decode-map-as (js/Number.isFinite v) 'Bool
+                            raise "|Non-finite number in JSON5 config"
+                          , v
+                        , 'String
                     match (json:parse json-text)
-                      (:ok j)
-                        Result :ok $ json->edn j
-                      (:err e) (Result :err e)
+                      (:ok j) (json->edn j)
+                      (:err e)
+                        Result :err $ str e
                   _ $ Result :err $ str "|Unknown config file: " config-path
               (:err error)
                 do (eprintln error) false
@@ -206,17 +275,20 @@
         'decode-file-method $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-file-method (info)
             match info
-              (:map m)
-                let
-                    is-file $ match
-                      get m $ EdnValue :tag |type
-                      (:some item)
-                        match item
-                          (:tag s) (= s |file)
-                          (:string s) (= s |file)
-                          _ false
-                      (:none) false
-                  if is-file (decode-file-method-map m) None
+              (:map _)
+                match (app.router/edn-map->string-map info)
+                  (:err _) None
+                  (:ok norm)
+                    let
+                        is-file $ match (get norm |type)
+                          (:some item)
+                            match item
+                              (:tag s) (= s |file)
+                              (:string s)
+                                or (= s |file) (= s |:file)
+                              _ false
+                          (:none) false
+                      if is-file (decode-file-method-map norm) None
               (:list xs)
                 let
                     is-file $ match (nth xs 0)
@@ -244,7 +316,7 @@
                           (:some path)
                             let
                                 delay $ .unwrap-or (nth xs 3) (EdnValue :nil)
-                              Some $ file-method path (EdnValue :number code) delay
+                              try-file-method path (EdnValue :number code) delay
                           (:none) None
                       (:none) None
                     , None
@@ -254,42 +326,70 @@
             -> $ Option FileMethod
         'decode-file-method-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-file-method-map (m)
-            hint-fn $ Fn (Map EdnValue EdnValue)
-              -> $ Option FileMethod
             let
-                path $ match
-                  get m $ EdnValue :tag |file
+                path-opt $ match (get m |file)
                   (:some item)
                     match item
-                      (:string s) s
-                      _ |
-                  (:none) |
-                code $ .unwrap-or
-                  get m $ EdnValue :tag |code
-                  EdnValue :number 200
-                delay $ .unwrap-or
-                  get m $ EdnValue :tag |delay
-                  EdnValue :number 0
-              Some $ file-method path code delay
+                      (:string s) (Some s)
+                      _ None
+                  (:none) None
+                code $ .unwrap-or (get m |code) (EdnValue :number 200)
+                delay $ .unwrap-or (get m |delay) (EdnValue :number 0)
+              match path-opt
+                (:none) None
+                (:some path) (try-file-method path code delay)
           :examples $ []
-          :schema $ quote $ Fn (Map EdnValue EdnValue)
+          :schema $ quote $ Fn (Map String EdnValue)
             -> $ Option FileMethod
+        'edn->json $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn->json (v)
+            match v
+              (:nil) (JsonValue :null)
+              (:bool b) (JsonValue :bool b)
+              (:number n) (JsonValue :number n)
+              (:string s) (JsonValue :string s)
+              (:tag s) (JsonValue :string s)
+              (:symbol s) (JsonValue :string s)
+              (:list xs)
+                JsonValue :array $ map xs edn->json
+              (:set xs)
+                JsonValue :array $ map (&set:to-list xs) edn->json
+              (:map m)
+                JsonValue :object $ .foldl
+                  &set:to-list $ keys m
+                  {}
+                  fn (acc k)
+                    hint-fn $ Fn (Map String JsonValue) EdnValue $ -> (Map String JsonValue)
+                    let
+                        key-str $ match k
+                          (:tag s) s
+                          (:string s) s
+                          (:symbol s) s
+                          _ $ .to-edn k
+                      match (get m k)
+                        (:some item)
+                          assoc acc key-str $ edn->json item
+                        (:none) acc
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> JsonValue)
+        'edn-map->json $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-map->json (m)
+            JsonValue :object $ .foldl
+              &set:to-list $ keys m
+              {}
+              fn (acc k)
+                hint-fn $ Fn (Map String JsonValue) String $ -> (Map String JsonValue)
+                match (get m k)
+                  (:some item)
+                    assoc acc k $ edn->json item
+                  (:none) acc
+          :examples $ []
+          :schema $ quote $ Fn (Map String EdnValue) (-> JsonValue)
         'file-method $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn file-method (filename code delay)
-            let
-                status $ match code
-                  (:number n) n
-                  (:nil) 200
-                  (:bool b)
-                    if b (raise "|file method :code must be a number") 200
-                  _ $ raise "|file method :code must be a number"
-                timeout $ match delay
-                  (:number n) n
-                  (:nil) 0
-                  (:bool b)
-                    if b (raise "|file method :delay must be a number") 0
-                  _ $ raise "|file method :delay must be a number"
-              FileMethod :path filename :code status :delay timeout
+            match (try-file-method filename code delay)
+              (:some m) m
+              (:none) (raise "|file method :code and :delay must be numbers")
           :examples $ []
           :schema $ quote $ Fn String EdnValue EdnValue (-> FileMethod)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-legacy-defaults)
@@ -358,7 +458,7 @@
                                 :reason $ match rule-result
                                   (:found rule)
                                     js-object (:ok? true)
-                                      :rule $ calcit.js/to-js-data $ :raw rule
+                                      :rule $ json-value->js $ edn-map->json (:raw rule)
                                   (:missing remaining choices)
                                     js-object (:ok? false)
                                       :segments $ calcit.js/to-js-data remaining
@@ -387,7 +487,7 @@
                             :body $ js/JSON.stringify
                               js-object
                                 :message $ str "|No matching path for " pathname
-                                :reason $ calcit.js/to-js-data info
+                                :reason $ json-value->js $ edn->json info
                               , nil 2
                         , RequestOutcome
                       assert-type
@@ -397,12 +497,18 @@
                             :body $ js/JSON.stringify $ js-object (:code 400) (:message "|Unknown rule")
                               :rule $ match rule-result
                                 (:found rule)
-                                  calcit.js/to-js-data $ :raw rule
-                                (:missing _ _) (js-object)
-                              :info $ calcit.js/to-js-data info
+                                  json-value->js $ edn-map->json $ :raw rule
+                                (:missing _ _)
+                                  js-value:from $ js-object
+                              :info $ json-value->js $ edn->json info
                         , RequestOutcome
           :examples $ []
           :schema $ quote $ Fn skir.schema/Request node/NodeServerResponseHost (-> RequestOutcome) (:features :io :js-ffi :state)
+        'json-value->js $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn json-value->js (v)
+            js-value:from $ js/JSON.parse $ .to-json v
+          :examples $ []
+          :schema $ quote $ Fn JsonValue (-> JsValue) (:features :js-ffi)
         'legacy-enum? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn legacy-enum? (value)
             match value
@@ -500,6 +606,31 @@
             Fn FileReply $ -> Unit
             -> Unit
             :features :io :js-ffi
+        'try-file-method $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-file-method (filename code delay)
+            let
+                status-opt $ match code
+                  (:number n) (Some n)
+                  (:nil) (Some 200)
+                  (:bool b)
+                    if b None $ Some 200
+                  _ None
+                timeout-opt $ match delay
+                  (:number n) (Some n)
+                  (:nil) (Some 0)
+                  (:bool b)
+                    if b None $ Some 0
+                  _ None
+              match status-opt
+                (:none) None
+                (:some status)
+                  match timeout-opt
+                    (:none) None
+                    (:some timeout)
+                      Some $ FileMethod :path filename :code status :delay timeout
+          :examples $ []
+          :schema $ quote $ Fn String EdnValue EdnValue
+            -> $ Option FileMethod
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require (skir.core :as skir) (|node:fs :as fs) (|chalk :default chalk)
@@ -608,7 +739,8 @@
               (:nil) (Result :ok &unit)
               (:map _)
                 match (edn-map->string-map value)
-                  (:err e) (Result :err e)
+                  (:err e)
+                    Result :err $ str e
                   (:ok data)
                     do
                       check-keys! data $ #{} |type |file |code |delay
@@ -617,7 +749,8 @@
                             (:some item)
                               match item
                                 (:tag s) (= s |file)
-                                (:string s) (= s |file)
+                                (:string s)
+                                  or (= s |file) (= s |:file)
                                 _ false
                             (:none) false
                           file-ok $ match (get data |file)
@@ -650,6 +783,12 @@
               (:list xs)
                 let
                     len $ count xs
+                    tag-ok $ match (nth xs 0)
+                      (:some item)
+                        match item
+                          (:tag s) (= s |file)
+                          _ false
+                      (:none) false
                     code-ok $ match (nth xs 1)
                       (:some item)
                         match item
@@ -671,11 +810,11 @@
                         (:none) false
                       , true
                   if
-                    and
+                    and tag-ok
                       or (= len 3) (= len 4)
                       , code-ok file-ok delay-ok
                     Result :ok &unit
-                    Result :err "|method list must contain tag, code, file and optional delay"
+                    Result :err "|method list must contain :file tag, code, file and optional delay"
               _ $ Result :err "|method must be a Map, List or nil"
           :examples $ []
           :schema $ quote $ Fn EdnValue
@@ -895,8 +1034,6 @@
             :features :io
         'edn-map->string-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn edn-map->string-map (value)
-            hint-fn $ Fn EdnValue $ ->
-              Result (Map String EdnValue) String
             match value
               (:map m)
                 .foldl
@@ -913,12 +1050,22 @@
                         match (get m k)
                           (:none) (Result :ok out)
                           (:some item)
-                            match k
-                              (:tag s)
-                                Result :ok $ assoc out s item
-                              (:string s)
-                                Result :ok $ assoc out s item
-                              _ $ Result :err "|expected tag or string key in map"
+                            let
+                                key-res $ match k
+                                  (:tag s) (Result :ok s)
+                                  (:string s)
+                                    Result :ok $ if
+                                      and (.starts-with? s |:)
+                                        > (count s) 1
+                                      .slice s 1
+                                      , s
+                                  _ $ Result :err "|expected tag or string key in map"
+                              match key-res
+                                (:err e) (Result :err e)
+                                (:ok norm-k)
+                                  if (contains? out norm-k)
+                                    Result :err $ str "|duplicate key after normalization: " norm-k
+                                    Result :ok $ assoc out norm-k item
               _ $ Result :err "|expected a map"
           :examples $ []
           :schema $ quote $ Fn EdnValue

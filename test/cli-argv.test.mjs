@@ -136,7 +136,10 @@ test('serves immediate and file replies through the existing Skir HTTP adapter',
     const replaced = await request('nested/valid', 'POST')
     assert.equal(replaced.status, 201)
     assert.deepEqual(await replaced.json(), { answer: 42 })
-    assert.equal((await request('nested/valid')).status, 400)
+    const unmatchedMethod = await request('nested/valid')
+    assert.equal(unmatchedMethod.status, 400)
+    const unmatchedMethodBody = await unmatchedMethod.json()
+    assert.equal(unmatchedMethodBody.reason.rule.path, 'valid')
   } finally {
     try {
       if (server?.listening) await new Promise(resolve => server.close(resolve))
@@ -144,5 +147,33 @@ test('serves immediate and file replies through the existing Skir HTTP adapter',
       c.reset_$x_(config._$s_configs, previousConfig)
       rmSync(cwd, { recursive: true })
     }
+  }
+})
+
+test('preserves legacy Cirru enum, colon-prefixed JSON keys, and rejects NaN/duplicate keys', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'serve-json-compat-'))
+  const previousConfig = c.deref(config._$s_configs)
+  try {
+    const cirruPath = join(cwd, 'legacy.cirru')
+    writeFileSync(cirruPath, '{} (:port 4000) (:fallback-host nil)\n  :routes $ []\n    {} (:path |home)\n      :get $ :: :file 202 |home.json\n')
+    assert.equal(config.load_config_from_file_$x_(cirruPath), true)
+
+    const colonJsonPath = join(cwd, 'colon.json')
+    writeFileSync(colonJsonPath, JSON.stringify({
+      ':port': 4001,
+      ':routes': [{ ':path': 'home', ':get': { type: ':file', file: 'home.json', code: 202 } }],
+    }))
+    assert.equal(config.load_config_from_file_$x_(colonJsonPath), true)
+
+    const nanJson5Path = join(cwd, 'nan.json5')
+    writeFileSync(nanJson5Path, '{port: NaN, routes: []}')
+    assert.equal(config.load_config_from_file_$x_(nanJson5Path), false)
+
+    const dupJsonPath = join(cwd, 'dup.json')
+    writeFileSync(dupJsonPath, JSON.stringify({ port: 7800, ':port': 7801, routes: [] }))
+    assert.equal(config.load_config_from_file_$x_(dupJsonPath), false)
+  } finally {
+    c.reset_$x_(config._$s_configs, previousConfig)
+    rmSync(cwd, { recursive: true })
   }
 })
