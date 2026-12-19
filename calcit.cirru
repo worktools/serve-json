@@ -81,7 +81,7 @@
             .foldl xs
               Result :ok $ []
               fn (acc item)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Result (List EdnValue) String
                   , JsonValue $ ->
                     Result (List EdnValue) String
@@ -101,7 +101,7 @@
               &set:to-list $ keys m
               Result :ok $ {}
               fn (acc k)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Result (Map EdnValue EdnValue) String
                   , String $ ->
                     Result (Map EdnValue EdnValue) String
@@ -146,7 +146,7 @@
                           .watch-file! (js-cast fs 'app.config/FileWatchHost) config-path
                             js-object $ :interval 100
                             fn (current previous)
-                              hint-fn $ Fn FileStatsHost FileStatsHost (-> Unit) (:features :js-ffi)
+                              fn-type $ Fn FileStatsHost FileStatsHost (-> Unit) (:features :js-ffi)
                               when
                                 or
                                   not= (.-mtime-ms current) (.-mtime-ms previous)
@@ -175,7 +175,7 @@
                       parsed $ .parse (js-cast JSON5 'app.config/Json5ParserHost) content
                       json-text $ decode-map-as
                         js/JSON.stringify parsed $ fn (_k v)
-                          hint-fn $ Fn String JsValue (-> JsValue) (:features :js-ffi)
+                          fn-type $ Fn String JsValue (-> JsValue) (:features :js-ffi)
                           when
                             and
                               not $ js-value:nullish? v
@@ -359,7 +359,7 @@
                   &set:to-list $ keys m
                   {}
                   fn (acc k)
-                    hint-fn $ Fn (Map String JsonValue) EdnValue $ -> (Map String JsonValue)
+                    fn-type $ Fn (Map String JsonValue) EdnValue $ -> (Map String JsonValue)
                     let
                         key-str $ match k
                           (:tag s) s
@@ -378,7 +378,7 @@
               &set:to-list $ keys m
               {}
               fn (acc k)
-                hint-fn $ Fn (Map String JsonValue) String $ -> (Map String JsonValue)
+                fn-type $ Fn (Map String JsonValue) String $ -> (Map String JsonValue)
                 match (get m k)
                   (:some item)
                     assoc acc k $ edn->json item
@@ -468,7 +468,7 @@
                   (:file file)
                     assert-type
                       fn (send!)
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           Fn (Map Tag FileResponseValue) (-> Unit)
                           -> Unit
                         respond-with-file! (:path file) pathname (:code file) (:delay file) cors-header $ fn (reply)
@@ -571,7 +571,7 @@
         'respond-with-file! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn respond-with-file! (mock-path pathname code delay cors-header send!)
             fs/access mock-path $ fn (err)
-              hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :js-ffi)
+              fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :js-ffi)
               if (js-present? err)
                 do (println "|Need file" mock-path)
                   send! $ FileReply :code 404 :message "|Unknown request" :headers (.merge cors-header schema/html-header) :body $ str mock-path "| not found"
@@ -579,7 +579,7 @@
                   println $ .gray (chalk-host) (str |sending "| " mock-path "| to " pathname)
                   delay! delay $ fn ()
                     fs/readFile mock-path |utf8 $ fn (err content)
-                      hint-fn $ Fn (JsNullish JsObject) (JsNullish String) (-> Unit) (:features :io :js-ffi)
+                      fn-type $ Fn (JsNullish JsObject) (JsNullish String) (-> Unit) (:features :io :js-ffi)
                       match
                         try-js $ decode-map-as
                           js/JSON.stringify
@@ -686,7 +686,7 @@
         'list-paths $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn list-paths (routes)
             -> routes $ mapcat $ fn (rule)
-              hint-fn $ Fn app.schema/Route $ -> (List PathChoice)
+              fn-type $ Fn app.schema/Route $ -> (List PathChoice)
               let
                   path $ :path rule
                   methods $ &set:to-list $ exclude
@@ -697,7 +697,6 @@
                   map
                     list-paths $ :children rule
                     fn (child)
-                      hint-fn $ Fn PathChoice $ -> PathChoice
                       struct-with child $ :path $ str path |/ (:path child)
           :examples $ []
           :schema $ quote $ Fn (List app.schema/Route)
@@ -833,7 +832,7 @@
                     .foldl xs
                       Result :ok $ []
                       fn (acc item)
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           Result (List app.schema/Route) String
                           , EdnValue
                             -> $ Result (List app.schema/Route) String
@@ -958,13 +957,13 @@
             :tags $ #{} :unit
         'decode-route-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-route-list (xs)
-            hint-fn $ Fn (List EdnValue)
+            fn-type $ Fn (List EdnValue)
               -> $ Result (List app.schema/Route) String
               :features :io
             .foldl xs
               Result :ok $ []
               fn (acc route-item)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Result (List app.schema/Route) String
                   , EdnValue
                     -> $ Result (List app.schema/Route) String
@@ -985,13 +984,13 @@
             :features :io
         'decode-route-methods $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-route-methods (route)
-            hint-fn $ Fn (Map String EdnValue)
+            fn-type $ Fn (Map String EdnValue)
               -> $ Result (Map String app.main/FileMethod) String
               :features :io
             .foldl ([] |get |post |put |delete)
               Result :ok $ {}
               fn (acc key)
-                hint-fn $ Fn
+                fn-type $ Fn
                   Result (Map String app.main/FileMethod) String
                   , String
                     -> $ Result (Map String app.main/FileMethod) String
@@ -1015,7 +1014,7 @@
             :features :io
         'decode-routes-opt $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-routes-opt (opt)
-            hint-fn $ Fn (Option EdnValue)
+            fn-type $ Fn (Option EdnValue)
               -> $ Result (List app.schema/Route) String
               :features :io
             let
@@ -1040,7 +1039,7 @@
                   &set:to-list $ keys m
                   Result :ok $ {}
                   fn (acc k)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Result (Map String EdnValue) String
                       , EdnValue $ ->
                         Result (Map String EdnValue) String
