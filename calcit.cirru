@@ -3,54 +3,45 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |app
   :entries $ {} $ :default
-    {} (:description |) (:init-fn 'app.main/main!) (:mode :js) (:reload-fn 'app.main/reload!) (:target :node)
-      :feature-policy $ {}
+    {} (:init-fn 'app.main/main!) (:mode :js) (:reload-fn 'app.main/reload!) (:target :node)
       :modules $ [] |skir/ |js-ffi/
-      :type-slots $ {}
   :files $ {}
     'app.config $ %{} 'FileEntry
       :defs $ {}
-        '*configs $ %{} 'CodeEntry (:doc |)
+        '*configs $ %{} 'CodeEntry
           :code $ quote $ defref *configs None
-          :examples $ []
           :schema $ quote $ Ref (Option schema/Config)
-        'ChalkHost $ %{} 'CodeEntry (:doc |)
+        'ChalkHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ChalkHost
             .red $ Fn app.config/ChalkHost String $ -> String
             .gray $ Fn app.config/ChalkHost String $ -> String
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
-        'FileStatsHost $ %{} 'CodeEntry (:doc |)
+        'FileStatsHost $ %{} 'CodeEntry
           :code $ quote $ deftrait FileStatsHost (:mtime-ms 'Number) (:ctime-ms 'Number)
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
           :schema $ quote Trait
-        'FileWatchHost $ %{} 'CodeEntry (:doc |)
+        'FileWatchHost $ %{} 'CodeEntry
           :code $ quote $ deftrait FileWatchHost
             .watch-file! $ Fn app.config/FileWatchHost String JsObject
               Fn app.config/FileStatsHost app.config/FileStatsHost $ -> Unit
               -> JsObject
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :node)
           :schema $ quote Trait
-        'Json5ParserHost $ %{} 'CodeEntry (:doc |)
+        'Json5ParserHost $ %{} 'CodeEntry
           :code $ quote $ deftrait Json5ParserHost
             .parse $ Fn app.config/Json5ParserHost String $ -> JsValue
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
-        'chalk-host $ %{} 'CodeEntry (:doc |)
+        'chalk-host $ %{} 'CodeEntry
           :code $ quote $ defn chalk-host () (js-cast chalk 'app.config/ChalkHost)
-          :examples $ []
           :schema $ quote $ Fn (-> ChalkHost) (:features :js-ffi)
-        'detect-config-file! $ %{} 'CodeEntry (:doc |)
+        'detect-config-file! $ %{} 'CodeEntry
           :code $ quote $ defn detect-config-file! ()
             if (node/file-exists? |config.cirru) (Some |config.cirru) None
-          :examples $ []
           :schema $ quote $ Fn
             -> $ Option String
-        'json->edn $ %{} 'CodeEntry (:doc |)
+        'json->edn $ %{} 'CodeEntry
           :code $ quote $ defn json->edn (v)
             match v
               (:null)
@@ -73,10 +64,9 @@
                     Result :err $ str e
                   (:ok out-map)
                     Result :ok $ EdnValue :map out-map
-          :examples $ []
           :schema $ quote $ Fn JsonValue
             -> $ Result EdnValue String
-        'json->edn-list $ %{} 'CodeEntry (:doc |)
+        'json->edn-list $ %{} 'CodeEntry
           :code $ quote $ defn json->edn-list (xs)
             .foldl xs
               Result :ok $ []
@@ -92,10 +82,9 @@
                       (:err e) (Result :err e)
                       (:ok ev)
                         Result :ok $ append out ev
-          :examples $ []
           :schema $ quote $ Fn (List JsonValue)
             -> $ Result (List EdnValue) String
-        'json->edn-object $ %{} 'CodeEntry (:doc |)
+        'json->edn-object $ %{} 'CodeEntry
           :code $ quote $ defn json->edn-object (m)
             .foldl
               &set:to-list $ keys m
@@ -124,10 +113,9 @@
                               (:err e) (Result :err e)
                               (:ok ev)
                                 Result :ok $ assoc out tag-k ev
-          :examples $ []
           :schema $ quote $ Fn (Map String JsonValue)
             -> $ Result (Map EdnValue EdnValue) String
-        'load-config! $ %{} 'CodeEntry (:doc |)
+        'load-config! $ %{} 'CodeEntry
           :code $ quote $ defn load-config! ()
             let
                 selected $ match (node/argv-at 2)
@@ -155,9 +143,8 @@
                               , &unit
                           , true
                         , false
-          :examples $ []
           :schema $ quote $ Fn (-> Bool) (:features :io :js-ffi :state)
-        'load-config-from-file! $ %{} 'CodeEntry (:doc |)
+        'load-config-from-file! $ %{} 'CodeEntry
           :code $ quote $ defn load-config-from-file! (config-path)
             match
               try-js $ let
@@ -206,73 +193,61 @@
                           , true
                       (:err message)
                         do (eprintln message) false
-          :examples $ []
           :schema $ quote $ Fn String (-> Bool) (:features :io :js-ffi :state)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.config
-          :require (|chalk :default chalk) (|json5 :default JSON5)
-            app.router :refer $ decode-config
-            app.schema :as schema
-            js-ffi.node :as node
-            |node:fs :default fs
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.config $ :require (|chalk :default chalk) (|json5 :default JSON5)
+          app.router :refer $ decode-config
+          app.schema :as schema
+          js-ffi.node :as node
+          |node:fs :default fs
     'app.main $ %{} 'FileEntry
       :defs $ {}
-        '*proxy $ %{} 'CodeEntry (:doc |)
+        '*proxy $ %{} 'CodeEntry
           :code $ quote $ defref *proxy (create-proxy!)
-          :examples $ []
           :schema $ quote $ Ref ProxyHost
-        'FileMethod $ %{} 'CodeEntry (:doc |)
+        'FileMethod $ %{} 'CodeEntry
           :code $ quote $ defstruct FileMethod (:path String) (:code Number) (:delay Number)
-          :examples $ []
           :schema $ quote StructDef
-        'FileReply $ %{} 'CodeEntry (:doc |)
+        'FileReply $ %{} 'CodeEntry
           :code $ quote $ defstruct FileReply (:code Number) (:message String)
             :headers $ Map Tag String
             :body String
-          :examples $ []
           :schema $ quote StructDef
-        'FileResponseValue $ %{} 'CodeEntry (:doc |)
+        'FileResponseValue $ %{} 'CodeEntry
           :code $ quote $ defunion FileResponseValue Number String (Map Tag String)
-          :examples $ []
           :schema $ quote UnionDef
-        'HttpProxyFactoryHost $ %{} 'CodeEntry (:doc |)
+        'HttpProxyFactoryHost $ %{} 'CodeEntry
           :code $ quote $ deftrait HttpProxyFactoryHost
             .create-proxy! $ Fn app.main/HttpProxyFactoryHost JsObject $ -> app.main/ProxyHost
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} $ :create-proxy! |createProxy
           :schema $ quote Trait
-        'ProxyHost $ %{} 'CodeEntry (:doc |)
+        'ProxyHost $ %{} 'CodeEntry
           :code $ quote $ deftrait ProxyHost
             .web $ Fn app.main/ProxyHost js-ffi.node/NodeRequestHost js-ffi.node/NodeServerResponseHost JsObject $ -> Unit
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
-        'RequestOutcome $ %{} 'CodeEntry (:doc |)
+        'RequestOutcome $ %{} 'CodeEntry
           :code $ quote $ defunion RequestOutcome Tag (Map Tag FileResponseValue)
             Fn
               Fn (Map Tag FileResponseValue) (-> Unit)
               -> Unit
-          :examples $ []
           :schema $ quote UnionDef
         'RouteMethod $ %{} 'CodeEntry
           :doc "|Distinguish missing methods, checked file handlers and raw diagnostic input."
           :code $ quote $ defenum RouteMethod (:missing) (:file FileMethod) (:unknown EdnValue)
-          :examples $ []
           :schema $ quote EnumDef
-        'checked-response $ %{} 'CodeEntry (:doc |)
+        'checked-response $ %{} 'CodeEntry
           :code $ quote $ defn checked-response (response)
             decode-map-as response $ Map Tag FileResponseValue
-          :examples $ []
           :schema $ quote $ Fn Input
             -> $ Map Tag FileResponseValue
             :generics Input
-        'create-proxy! $ %{} 'CodeEntry (:doc |)
+        'create-proxy! $ %{} 'CodeEntry
           :code $ quote $ defn create-proxy! ()
             .create-proxy! (js-cast http-proxy 'app.main/HttpProxyFactoryHost) (js-object)
-          :examples $ []
           :schema $ quote $ Fn (-> ProxyHost) (:features :js-ffi)
-        'decode-file-method $ %{} 'CodeEntry (:doc |)
+        'decode-file-method $ %{} 'CodeEntry
           :code $ quote $ defn decode-file-method (info)
             match info
               (:map _)
@@ -321,10 +296,9 @@
                       (:none) None
                     , None
               _ None
-          :examples $ []
           :schema $ quote $ Fn EdnValue
             -> $ Option FileMethod
-        'decode-file-method-map $ %{} 'CodeEntry (:doc |)
+        'decode-file-method-map $ %{} 'CodeEntry
           :code $ quote $ defn decode-file-method-map (m)
             let
                 path-opt $ match (get m |file)
@@ -338,10 +312,9 @@
               match path-opt
                 (:none) None
                 (:some path) (try-file-method path code delay)
-          :examples $ []
           :schema $ quote $ Fn (Map String EdnValue)
             -> $ Option FileMethod
-        'edn->json $ %{} 'CodeEntry (:doc |)
+        'edn->json $ %{} 'CodeEntry
           :code $ quote $ defn edn->json (v)
             match v
               (:nil) (JsonValue :null)
@@ -370,9 +343,8 @@
                         (:some item)
                           assoc acc key-str $ edn->json item
                         (:none) acc
-          :examples $ []
           :schema $ quote $ Fn EdnValue (-> JsonValue)
-        'edn-map->json $ %{} 'CodeEntry (:doc |)
+        'edn-map->json $ %{} 'CodeEntry
           :code $ quote $ defn edn-map->json (m)
             JsonValue :object $ .foldl
               &set:to-list $ keys m
@@ -383,14 +355,12 @@
                   (:some item)
                     assoc acc k $ edn->json item
                   (:none) acc
-          :examples $ []
           :schema $ quote $ Fn (Map String EdnValue) (-> JsonValue)
-        'file-method $ %{} 'CodeEntry (:doc |)
+        'file-method $ %{} 'CodeEntry
           :code $ quote $ defn file-method (filename code delay)
             match (try-file-method filename code delay)
               (:some m) m
               (:none) (raise "|file method :code and :delay must be numbers")
-          :examples $ []
           :schema $ quote $ Fn String EdnValue EdnValue (-> FileMethod)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-legacy-defaults)
             :code $ quote $ do
@@ -401,7 +371,7 @@
               assert= 200 $ :code $ file-method |fixture.json (EdnValue :bool false) (EdnValue :bool false)
               assert= 0 $ :delay $ file-method |fixture.json (EdnValue :bool false) (EdnValue :bool false)
             :tags $ #{} :unit
-        'handle-request! $ %{} 'CodeEntry (:doc |)
+        'handle-request! $ %{} 'CodeEntry
           :code $ quote $ defn handle-request! (req res)
             let
                 config $ .unwrap-or @*configs schema/default-config
@@ -502,19 +472,16 @@
                                   js-value:from $ js-object
                               :info $ json-value->js $ edn->json info
                         , RequestOutcome
-          :examples $ []
           :schema $ quote $ Fn skir.schema/Request node/NodeServerResponseHost (-> RequestOutcome) (:features :io :js-ffi :state)
-        'json-value->js $ %{} 'CodeEntry (:doc |)
+        'json-value->js $ %{} 'CodeEntry
           :code $ quote $ defn json-value->js (v)
             js-value:from $ js/JSON.parse $ .to-json v
-          :examples $ []
           :schema $ quote $ Fn JsonValue (-> JsValue) (:features :js-ffi)
-        'legacy-enum? $ %{} 'CodeEntry (:doc |)
+        'legacy-enum? $ %{} 'CodeEntry
           :code $ quote $ defn legacy-enum? (value)
             match value
               (:list _) true
               _ false
-          :examples $ []
           :schema $ quote $ Fn EdnValue (-> Bool)
         'lookup-route-method $ %{} 'CodeEntry
           :doc "|Use validated standard methods and preserve lazy decoding for extension verbs."
@@ -537,7 +504,6 @@
                             decode-file-method raw
                           (:some file) (RouteMethod :file file)
                           (:none) (RouteMethod :unknown raw)
-          :examples $ []
           :schema $ quote $ Fn app.path/RouteMatch Tag (-> RouteMethod)
           :tests $ [] $ %{} 'TestEntry (:name |classified-legacy-methods)
             :code $ quote $ let
@@ -557,18 +523,16 @@
                 RouteMethod :unknown $ EdnValue :list $ [] (EdnValue :tag |other) (EdnValue :number 400) (EdnValue :string |legacy)
                 lookup-route-method found :head
             :tags $ #{} :unit
-        'main! $ %{} 'CodeEntry (:doc |)
+        'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! () (calcit.js/load-console-formatter!)
             when-not (load-config!) (node/exit! 1)
             skir/create-server! handle-request! $ Some $ {}
               :port $ :port $ .unwrap-or @*configs schema/default-config
-          :examples $ []
           :schema $ quote $ Fn (-> node/NodeServerHost) (:features :io :js-ffi :state)
-        'reload! $ %{} 'CodeEntry (:doc |)
+        'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! () (println |Reloaded.)
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'respond-with-file! $ %{} 'CodeEntry (:doc |)
+        'respond-with-file! $ %{} 'CodeEntry
           :code $ quote $ defn respond-with-file! (mock-path pathname code delay cors-header send!)
             fs/access mock-path $ fn (err)
               fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :js-ffi)
@@ -601,12 +565,11 @@
                     , &unit
               , &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn String String Number Number (Map Tag String)
             Fn FileReply $ -> Unit
             -> Unit
             :features :io :js-ffi
-        'try-file-method $ %{} 'CodeEntry (:doc |)
+        'try-file-method $ %{} 'CodeEntry
           :code $ quote $ defn try-file-method (filename code delay)
             let
                 status-opt $ match code
@@ -628,39 +591,34 @@
                     (:none) None
                     (:some timeout)
                       Some $ FileMethod :path filename :code status :delay timeout
-          :examples $ []
           :schema $ quote $ Fn String EdnValue EdnValue
             -> $ Option FileMethod
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.main
-          :require (skir.core :as skir) (|node:fs :as fs) (|chalk :default chalk)
-            app.util :refer $ file? split-path delay!
-            app.schema :as schema
-            app.path :refer $ find-match-rule list-paths
-            app.config :refer $ *configs load-config! chalk-host
-            |http-proxy :default http-proxy
-            |json5 :default JSON5
-            js-ffi.node :as node
-            js-ffi.shared :as shared
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.main $ :require (skir.core :as skir) (|node:fs :as fs) (|chalk :default chalk)
+          app.util :refer $ file? split-path delay!
+          app.schema :as schema
+          app.path :refer $ find-match-rule list-paths
+          app.config :refer $ *configs load-config! chalk-host
+          |http-proxy :default http-proxy
+          |json5 :default JSON5
+          js-ffi.node :as node
+          js-ffi.shared :as shared
     'app.path $ %{} 'FileEntry
       :defs $ {}
-        'PathChoice $ %{} 'CodeEntry (:doc |)
+        'PathChoice $ %{} 'CodeEntry
           :code $ quote $ defstruct PathChoice (:path String)
             :methods $ List String
-          :examples $ []
           :schema $ quote StructDef
-        'RegExpHost $ %{} 'CodeEntry (:doc |)
+        'RegExpHost $ %{} 'CodeEntry
           :code $ quote $ deftrait RegExpHost
             .test $ Fn app.path/RegExpHost String $ -> Bool
-          :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
-        'RouteMatch $ %{} 'CodeEntry (:doc |)
+        'RouteMatch $ %{} 'CodeEntry
           :code $ quote $ defenum RouteMatch (:found app.schema/Route)
             :missing (List String) (List String)
-          :examples $ []
           :schema $ quote EnumDef
-        'find-match-rule $ %{} 'CodeEntry (:doc |)
+        'find-match-rule $ %{} 'CodeEntry
           :code $ quote $ defn find-match-rule (segments rules)
             loop
                 candidates rules
@@ -676,14 +634,12 @@
                       (:some remaining)
                         if (empty? remaining) (RouteMatch :found rule)
                           find-match-rule remaining $ :children rule
-          :examples $ []
           :schema $ quote $ Fn (List String) (List app.schema/Route) (-> RouteMatch)
-        'letter-number-pattern $ %{} 'CodeEntry (:doc |)
+        'letter-number-pattern $ %{} 'CodeEntry
           :code $ quote $ defn letter-number-pattern ()
             js-cast (calcit.js/new js/RegExp |\{[\w\d\-]+\}) 'app.path/RegExpHost
-          :examples $ []
           :schema $ quote $ Fn (-> RegExpHost) (:features :js-ffi)
-        'list-paths $ %{} 'CodeEntry (:doc |)
+        'list-paths $ %{} 'CodeEntry
           :code $ quote $ defn list-paths (routes)
             -> routes $ mapcat $ fn (rule)
               fn-type $ Fn app.schema/Route $ -> (List PathChoice)
@@ -698,10 +654,9 @@
                     list-paths $ :children rule
                     fn (child)
                       struct-with child $ :path $ str path |/ (:path child)
-          :examples $ []
           :schema $ quote $ Fn (List app.schema/Route)
             -> $ List PathChoice
-        'match-path $ %{} 'CodeEntry (:doc |)
+        'match-path $ %{} 'CodeEntry
           :code $ quote $ defn match-path (segments rule-path)
             if (empty? rule-path) (Some segments)
               let
@@ -715,24 +670,22 @@
                   (or (starts-with? rule-segment |:) (.test (letter-number-pattern) rule-segment))
                     recur (rest segments) (rest rule-path)
                   true None
-          :examples $ []
           :schema $ quote $ Fn (List String) (List String)
             -> $ Option $ List String
             :features :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.path
-          :require $ app.util :refer $ split-path
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.path $ :require
+          app.util :refer $ split-path
     'app.router $ %{} 'FileEntry
       :defs $ {}
-        'check-keys! $ %{} 'CodeEntry (:doc |)
+        'check-keys! $ %{} 'CodeEntry
           :code $ quote $ defn check-keys! (data allowed)
             let
                 extra $ difference (keys data) allowed
               when-not (empty? extra) (eprintln "|Unknown configuration keys:" extra)
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (Map String T) (Set String) (-> Unit) (:generics T) (:features :io)
-        'check-method! $ %{} 'CodeEntry (:doc |)
+        'check-method! $ %{} 'CodeEntry
           :code $ quote $ defn check-method! (value)
             match value
               (:nil) (Result :ok &unit)
@@ -815,11 +768,10 @@
                     Result :ok &unit
                     Result :err "|method list must contain :file tag, code, file and optional delay"
               _ $ Result :err "|method must be a Map, List or nil"
-          :examples $ []
           :schema $ quote $ Fn EdnValue
             -> $ Result Unit String
             :features :io
-        'child-routes $ %{} 'CodeEntry (:doc |)
+        'child-routes $ %{} 'CodeEntry
           :code $ quote $ defn child-routes (rule)
             match (get rule |next)
               (:none)
@@ -848,11 +800,10 @@
                                   (:ok r)
                                     Result :ok $ append out r
                   _ $ Result :err "|route :next must be a list"
-          :examples $ []
           :schema $ quote $ Fn (Map String EdnValue)
             -> $ Result (List app.schema/Route) String
             :features :io
-        'decode-config $ %{} 'CodeEntry (:doc |)
+        'decode-config $ %{} 'CodeEntry
           :code $ quote $ defn decode-config (input)
             match (edn-map->string-map input)
               (:err e)
@@ -893,7 +844,6 @@
                               do
                                 check-keys! raw $ #{} |port |fallback-host |routes
                                 Result :ok $ Config :port port :fallback-host fallback :routes routes
-          :examples $ []
           :schema $ quote $ Fn EdnValue
             -> $ Result Config String
             :features :io
@@ -921,7 +871,7 @@
                     (:ok config) (raise "|invalid port accepted")
                     (:err message)
                       assert= true $ .includes? message |port
-        'decode-route $ %{} 'CodeEntry (:doc |)
+        'decode-route $ %{} 'CodeEntry
           :code $ quote $ defn decode-route (route)
             check-keys! route $ #{} |path |get |post |put |delete |next
             match (decode-route-methods route)
@@ -939,7 +889,6 @@
                             Result :ok $ app.schema/Route :path path :raw route :file-methods file-methods :children children
                       _ $ Result :err "|route :path must be a string"
                   (:none) (Result :err "|route :path must be a string")
-          :examples $ []
           :schema $ quote $ Fn (Map String EdnValue)
             -> $ Result app.schema/Route String
             :features :io
@@ -955,7 +904,7 @@
                 Some $ app.main/FileMethod :path |fixture.json :code 202 :delay 0
                 get (:file-methods route) |get
             :tags $ #{} :unit
-        'decode-route-list $ %{} 'CodeEntry (:doc |)
+        'decode-route-list $ %{} 'CodeEntry
           :code $ quote $ defn decode-route-list (xs)
             fn-type $ Fn (List EdnValue)
               -> $ Result (List app.schema/Route) String
@@ -978,11 +927,10 @@
                           (:err e) (Result :err e)
                           (:ok r)
                             Result :ok $ append out r
-          :examples $ []
           :schema $ quote $ Fn (List EdnValue)
             -> $ Result (List app.schema/Route) String
             :features :io
-        'decode-route-methods $ %{} 'CodeEntry (:doc |)
+        'decode-route-methods $ %{} 'CodeEntry
           :code $ quote $ defn decode-route-methods (route)
             fn-type $ Fn (Map String EdnValue)
               -> $ Result (Map String app.main/FileMethod) String
@@ -1008,11 +956,10 @@
                               (:some method)
                                 Result :ok $ assoc methods key method
                               (:none) (Result :ok methods)
-          :examples $ []
           :schema $ quote $ Fn (Map String EdnValue)
             -> $ Result (Map String app.main/FileMethod) String
             :features :io
-        'decode-routes-opt $ %{} 'CodeEntry (:doc |)
+        'decode-routes-opt $ %{} 'CodeEntry
           :code $ quote $ defn decode-routes-opt (opt)
             fn-type $ Fn (Option EdnValue)
               -> $ Result (List app.schema/Route) String
@@ -1027,11 +974,10 @@
               match xs-opt
                 (:some xs) (decode-route-list xs)
                 (:none) (Result :err "|routes must be a list")
-          :examples $ []
           :schema $ quote $ Fn (Option EdnValue)
             -> $ Result (List app.schema/Route) String
             :features :io
-        'edn-map->string-map $ %{} 'CodeEntry (:doc |)
+        'edn-map->string-map $ %{} 'CodeEntry
           :code $ quote $ defn edn-map->string-map (value)
             match value
               (:map m)
@@ -1066,59 +1012,51 @@
                                     Result :err $ str "|duplicate key after normalization: " norm-k
                                     Result :ok $ assoc out norm-k item
               _ $ Result :err "|expected a map"
-          :examples $ []
           :schema $ quote $ Fn EdnValue
             -> $ Result (Map String EdnValue) String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.router
-          :require
-            app.schema :refer $ Config
-            app.util :refer $ file?
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.router $ :require
+          app.schema :refer $ Config
+          app.util :refer $ file?
     'app.schema $ %{} 'FileEntry
       :defs $ {}
-        'Config $ %{} 'CodeEntry (:doc |)
+        'Config $ %{} 'CodeEntry
           :code $ quote $ defstruct Config (:port Number) (:fallback-host String)
             :routes $ List app.schema/Route
-          :examples $ []
           :schema $ quote StructDef
-        'Route $ %{} 'CodeEntry (:doc |)
+        'Route $ %{} 'CodeEntry
           :code $ quote $ defstruct Route (:path String)
             :raw $ Map String EdnValue
             :children $ List app.schema/Route
             :file-methods $ Map String app.main/FileMethod
-          :examples $ []
           :schema $ quote StructDef
-        'default-config $ %{} 'CodeEntry (:doc |)
+        'default-config $ %{} 'CodeEntry
           :code $ quote $ def default-config
             Config :port 7800 :fallback-host | :routes $ []
-          :examples $ []
           :schema $ quote Config
-        'html-header $ %{} 'CodeEntry (:doc |)
+        'html-header $ %{} 'CodeEntry
           :code $ quote $ def html-header
             {} $ :Content-Type |text/html
-          :examples $ []
           :schema $ quote $ Map Tag String
-        'json-header $ %{} 'CodeEntry (:doc |)
+        'json-header $ %{} 'CodeEntry
           :code $ quote $ def json-header
             {} $ :Content-Type |application/json
-          :examples $ []
           :schema $ quote $ Map Tag String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.schema
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.schema
     'app.util $ %{} 'FileEntry
       :defs $ {}
-        'delay! $ %{} 'CodeEntry (:doc |)
+        'delay! $ %{} 'CodeEntry
           :code $ quote $ defn delay! (t f)
             node/set-timeout!
               fn () (f) &unit
               , t
             , &unit
-          :examples $ []
           :schema $ quote $ Fn Number
             Fn $ -> Unit
             -> Unit
             :features :js-ffi
-        'file? $ %{} 'CodeEntry (:doc |)
+        'file? $ %{} 'CodeEntry
           :code $ quote $ defn file? (x)
             match (try-decode-map-as x Tag)
               (:ok v) (= v :file)
@@ -1126,20 +1064,17 @@
                 match (try-decode-map-as x String)
                   (:ok v) (= v |file)
                   (:err _) false
-          :examples $ []
           :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
-        'split-path $ %{} 'CodeEntry (:doc |)
+        'split-path $ %{} 'CodeEntry
           :code $ quote $ defn split-path (x)
             -> (split x |/)
               filter $ fn (part)
                 not $ blank? part
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
           :tests $ [] $ %{} 'TestEntry (:name |trims-empty-segments)
             :code $ quote $ do
               assert= ([] |a |b) (split-path |/a//b/)
               assert= ([]) (split-path |///)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns app.util
-          :require $ js-ffi.node :as node
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.util $ :require (js-ffi.node :as node)
